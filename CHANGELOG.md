@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A direct RDS connection without TLS logs a warning.
+
 ### Changed
 
 - Boolean options set to `null` or an empty string use their default. Any other value that is not a

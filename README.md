@@ -143,6 +143,9 @@ every connection.
 - TLS is enabled by setting `ssl_ca` to the [Amazon RDS CA bundle](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html);
   keep `ssl_verify` enabled in production. AWS requires TLS for IAM authentication through RDS
   Proxy, so a `*.proxy-*.rds.amazonaws.com` token host without TLS fails fast with a clear error.
+- A direct `*.rds.amazonaws.com` connection without TLS sends the token unencrypted. The package
+  logs a warning unless the connection goes through a loopback host or `require_tls` is explicitly
+  `false`. Set `require_tls` to `true` to reject it instead.
 - Boolean options set to `null` or an empty string count as unset and use their default. Any other
   value that is not a boolean throws an `InvalidArgumentException`.
 - The MySQL **cleartext auth plugin** is enabled because IAM authentication sends the token as a

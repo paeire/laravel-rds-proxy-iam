@@ -35,6 +35,10 @@ class IamMySqlConnector extends MySqlConnector
 
     private const PROXY_HOST_PATTERN = '/\.proxy-[a-z0-9]+\.[a-z0-9-]+\.rds\.amazonaws\.com(\.cn)?$/i';
 
+    private const RDS_HOST_PATTERN = '/\.rds\.amazonaws\.com(\.cn)?$/i';
+
+    private const LOOPBACK_HOSTS = ['127.0.0.1', '::1', 'localhost'];
+
     private const TLS_OPTIONS = [
         'PDO::MYSQL_ATTR_SSL_CA',
         'PDO::MYSQL_ATTR_SSL_CAPATH',
@@ -281,6 +285,18 @@ class IamMySqlConnector extends MySqlConnector
 
         if ($isProxy) {
             Log::warning('[RDSProxyIam] TLS is disabled for an RDS Proxy connection; AWS requires TLS for IAM authentication through a proxy.', [
+                'connection' => $config['name'] ?? null,
+                'endpoint' => $config['token_host'],
+            ]);
+
+            return;
+        }
+
+        $isRemoteRds = preg_match(self::RDS_HOST_PATTERN, (string) $config['token_host']) === 1
+            && ! in_array(strtolower((string) ($config['host'] ?? '')), self::LOOPBACK_HOSTS, true);
+
+        if ($isRemoteRds && $this->getBool($config, ['require_tls', 'DB_REQUIRE_TLS'], true)) {
+            Log::warning('[RDSProxyIam] The IAM token is sent unencrypted because TLS is not configured. Set ssl_ca (DB_SSL_CA) to the Amazon RDS CA bundle, or set require_tls to false to silence this warning.', [
                 'connection' => $config['name'] ?? null,
                 'endpoint' => $config['token_host'],
             ]);
