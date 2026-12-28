@@ -86,13 +86,20 @@ class IamMySqlConnector extends MySqlConnector
             $this->forgetIamToken($runtimeConfig);
 
             if (! $exception instanceof PDOException) {
-                throw $exception;
+                throw new RuntimeException(sprintf(
+                    '%s: %s',
+                    $exception::class,
+                    str_replace($token, '[redacted]', $exception->getMessage()),
+                ));
             }
 
             // Rebuilt without the original as $previous: its trace carries the token in the
             // arguments of Laravel's connector frames whenever zend.exception_ignore_args is off.
             $sanitized = new PDOException(str_replace($token, '[redacted]', $exception->getMessage()));
-            $sanitized->errorInfo = $exception->errorInfo;
+            $sanitized->errorInfo = $exception->errorInfo === null ? null : array_map(
+                static fn (mixed $value): mixed => is_string($value) ? str_replace($token, '[redacted]', $value) : $value,
+                $exception->errorInfo,
+            );
             (new ReflectionProperty(Exception::class, 'code'))->setValue($sanitized, $exception->getCode());
 
             throw $sanitized;
