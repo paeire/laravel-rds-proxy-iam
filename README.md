@@ -143,6 +143,9 @@ every connection.
 - TLS is enabled by setting `ssl_ca` to the [Amazon RDS CA bundle](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html);
   keep `ssl_verify` enabled in production. AWS requires TLS for IAM authentication through RDS
   Proxy, so a `*.proxy-*.rds.amazonaws.com` token host without TLS fails fast with a clear error.
+- When TLS is required, the package also needs a `pdo_mysql` built on mysqlnd, PHP's default MySQL
+  client, and refuses to connect with any other. If TLS is optional, it logs a warning.
+- A custom DNS name in `token_host` is not recognized as an RDS Proxy. Set `require_tls` to `true`.
 - A direct `*.rds.amazonaws.com` connection without TLS sends the token unencrypted. The package
   logs a warning unless the connection goes through a loopback host or `require_tls` is explicitly
   `false`. Set `require_tls` to `true` to reject it instead.

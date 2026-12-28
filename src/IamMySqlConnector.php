@@ -33,9 +33,9 @@ class IamMySqlConnector extends MySqlConnector
 
     private const CREDENTIALS_EXPIRY_MARGIN_SECONDS = 60;
 
-    private const PROXY_HOST_PATTERN = '/\.proxy-[a-z0-9]+\.[a-z0-9-]+\.rds\.amazonaws\.com(\.cn)?$/i';
+    private const RDS_HOST_PATTERN = '/\.(?:[a-z0-9-]+\.rds|rds\.[a-z0-9-]+)\.(?:amazonaws\.(?:com(?:\.cn)?|eu)|c2s\.ic\.gov|sc2s\.sgov\.gov|cloud\.adc-e\.uk|csp\.hci\.ic\.gov)\.?$/i';
 
-    private const RDS_HOST_PATTERN = '/\.rds\.amazonaws\.com(\.cn)?$/i';
+    private const PROXY_LABEL_PATTERN = '/\.proxy-[a-z0-9]+\./i';
 
     private const LOOPBACK_HOSTS = ['127.0.0.1', '::1', 'localhost'];
 
@@ -275,10 +275,12 @@ class IamMySqlConnector extends MySqlConnector
      */
     protected function ensureTls(array $config): void
     {
-        $isProxy = preg_match(self::PROXY_HOST_PATTERN, (string) $config['token_host']) === 1;
+        $isProxy = $this->isProxyHost((string) $config['token_host']);
         $required = $this->getBool($config, ['require_tls', 'DB_REQUIRE_TLS'], $isProxy);
 
         if ($this->usesTls($config['options'] ?? [])) {
+            $this->ensureClientEnforcesTls($config, $required);
+
             return;
         }
 
@@ -299,7 +301,7 @@ class IamMySqlConnector extends MySqlConnector
             return;
         }
 
-        $isRemoteRds = preg_match(self::RDS_HOST_PATTERN, (string) $config['token_host']) === 1
+        $isRemoteRds = $this->isRdsHost((string) $config['token_host'])
             && ! in_array(strtolower((string) ($config['host'] ?? '')), self::LOOPBACK_HOSTS, true);
 
         if ($isRemoteRds && $this->getBool($config, ['require_tls', 'DB_REQUIRE_TLS'], true)) {
@@ -308,6 +310,44 @@ class IamMySqlConnector extends MySqlConnector
                 'endpoint' => $config['token_host'],
             ]);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    private function ensureClientEnforcesTls(array $config, bool $required): void
+    {
+        if ($this->enforcesTls()) {
+            return;
+        }
+
+        if ($required) {
+            throw new InvalidArgumentException(sprintf(
+                'Connection "%s" (%s) requires TLS, but this pdo_mysql is not built on mysqlnd and can fall back to an unencrypted connection. Use a mysqlnd build of PHP, or set require_tls to false to accept the risk.',
+                $config['name'] ?? 'default',
+                $config['token_host'],
+            ));
+        }
+
+        Log::warning('[RDSProxyIam] This pdo_mysql is not built on mysqlnd: it can fall back to an unencrypted connection and does not check the server name.', [
+            'connection' => $config['name'] ?? null,
+            'endpoint' => $config['token_host'],
+        ]);
+    }
+
+    private function isProxyHost(string $host): bool
+    {
+        return $this->isRdsHost($host) && preg_match(self::PROXY_LABEL_PATTERN, $host) === 1;
+    }
+
+    private function isRdsHost(string $host): bool
+    {
+        return preg_match(self::RDS_HOST_PATTERN, $host) === 1;
+    }
+
+    protected function enforcesTls(): bool
+    {
+        return self::mysqlOption('ATTR_SSL_VERIFY_SERVER_CERT') !== null;
     }
 
     /**
