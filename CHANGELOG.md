@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Boolean options set to `null` or an empty string use their default. Any other value that is not a
+  boolean throws an `InvalidArgumentException`.
+
+### Security
+
+- Hardened TLS option handling. Upgrading is recommended.
+
 ## [1.2.0] - 2026-10-08
 
 ### Why connections through RDS Proxy failed

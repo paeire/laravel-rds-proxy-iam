@@ -452,7 +452,10 @@ class IamMySqlConnector extends MySqlConnector
                 continue;
             }
 
-            return filter_var($config[$key], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
+            $value = $this->parseBool($key, $config[$key]);
+            if ($value !== null) {
+                return $value;
+            }
         }
 
         foreach ($keys as $key) {
@@ -465,9 +468,22 @@ class IamMySqlConnector extends MySqlConnector
                 continue;
             }
 
-            return filter_var($envValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
+            $value = $this->parseBool($key, $envValue);
+            if ($value !== null) {
+                return $value;
+            }
         }
 
         return $default;
+    }
+
+    private function parseBool(string $key, mixed $value): ?bool
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            ?? throw new InvalidArgumentException(sprintf('Invalid boolean value for "%s".', $key));
     }
 }

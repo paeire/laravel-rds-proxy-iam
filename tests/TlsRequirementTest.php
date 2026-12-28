@@ -13,6 +13,7 @@ use Paeire\RdsProxyIam\Tests\Support\FakeTokenGenerator;
 use Paeire\RdsProxyIam\Tests\Support\RecordingIamMySqlConnector;
 use Paeire\RdsProxyIam\Tests\Support\TestableIamMySqlConnector;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class TlsRequirementTest extends TestCase
 {
@@ -66,6 +67,23 @@ class TlsRequirementTest extends TestCase
         ]));
 
         $this->addToAssertionCount(1);
+    }
+
+    #[DataProvider('unsetValues')]
+    public function test_an_unset_require_tls_still_protects_a_proxy_endpoint(?string $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('requires TLS but none is configured');
+
+        (new TestableIamMySqlConnector)->exposeEnsureTls($this->config(['require_tls' => $value]));
+    }
+
+    /**
+     * @return array<string, array{?string}>
+     */
+    public static function unsetValues(): array
+    {
+        return ['null' => [null], 'empty' => ['']];
     }
 
     public function test_disabling_tls_for_a_proxy_logs_a_warning(): void
