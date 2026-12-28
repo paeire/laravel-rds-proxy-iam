@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Laravel 13 support. CI also runs PHP 8.5 and Testbench 11.
+
+### Changed
+
+- MySQL PDO options are read from `Pdo\Mysql` when available, since PHP 8.5 deprecates the
+  `PDO::MYSQL_*` constants.
+
 ## [1.2.0] - 2026-10-08
 
 ### Why connections through RDS Proxy failed

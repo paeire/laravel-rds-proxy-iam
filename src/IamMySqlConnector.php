@@ -36,11 +36,11 @@ class IamMySqlConnector extends MySqlConnector
     private const PROXY_HOST_PATTERN = '/\.proxy-[a-z0-9]+\.[a-z0-9-]+\.rds\.amazonaws\.com(\.cn)?$/i';
 
     private const TLS_OPTIONS = [
-        'PDO::MYSQL_ATTR_SSL_CA',
-        'PDO::MYSQL_ATTR_SSL_CAPATH',
-        'PDO::MYSQL_ATTR_SSL_CERT',
-        'PDO::MYSQL_ATTR_SSL_KEY',
-        'PDO::MYSQL_ATTR_SSL_CIPHER',
+        'ATTR_SSL_CA',
+        'ATTR_SSL_CAPATH',
+        'ATTR_SSL_CERT',
+        'ATTR_SSL_KEY',
+        'ATTR_SSL_CIPHER',
     ];
 
     private ?Closure $credentials;
@@ -228,14 +228,14 @@ class IamMySqlConnector extends MySqlConnector
                 throw new InvalidArgumentException(sprintf('The SSL CA file is not readable: %s', $sslCa));
             }
 
-            if (defined('PDO::MYSQL_ATTR_SSL_CA')) {
-                $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+            if (($option = self::mysqlOption('ATTR_SSL_CA')) !== null) {
+                $options[$option] = $sslCa;
             }
         }
 
         $verifySsl = $this->getBool($config, ['ssl_verify', 'DB_SSL_VERIFY'], true);
-        if (! $verifySsl && defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
-            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+        if (! $verifySsl && ($option = self::mysqlOption('ATTR_SSL_VERIFY_SERVER_CERT')) !== null) {
+            $options[$option] = false;
         }
 
         $timeout = $this->getInt($config, ['connect_timeout', 'DB_CONNECT_TIMEOUT'], self::DEFAULT_CONNECT_TIMEOUT);
@@ -292,13 +292,25 @@ class IamMySqlConnector extends MySqlConnector
      */
     private function usesTls(array $options): bool
     {
-        foreach (self::TLS_OPTIONS as $option) {
-            if (defined($option) && ! empty($options[constant($option)])) {
+        foreach (self::TLS_OPTIONS as $name) {
+            $option = self::mysqlOption($name);
+            if ($option !== null && ! empty($options[$option])) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static function mysqlOption(string $name): ?int
+    {
+        foreach (['Pdo\\Mysql::'.$name, 'PDO::MYSQL_'.$name] as $constant) {
+            if (defined($constant)) {
+                return constant($constant);
+            }
+        }
+
+        return null;
     }
 
     /**
