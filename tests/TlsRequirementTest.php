@@ -13,6 +13,7 @@ use Paeire\RdsProxyIam\Tests\Support\FakeTokenGenerator;
 use Paeire\RdsProxyIam\Tests\Support\RecordingIamMySqlConnector;
 use Paeire\RdsProxyIam\Tests\Support\TestableIamMySqlConnector;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class TlsRequirementTest extends TestCase
 {
@@ -20,6 +21,8 @@ class TlsRequirementTest extends TestCase
     use MakesPdoDoubles;
 
     private const PROXY = 'app.proxy-c1a2b3c4d5e6.us-east-1.rds.amazonaws.com';
+
+    private const DIRECT = 'app.c1a2b3c4d5e6.us-east-1.rds.amazonaws.com';
 
     protected function setUp(): void
     {
@@ -66,6 +69,61 @@ class TlsRequirementTest extends TestCase
         ]));
 
         $this->addToAssertionCount(1);
+    }
+
+    #[DataProvider('unsetValues')]
+    public function test_an_unset_require_tls_still_protects_a_proxy_endpoint(?string $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('requires TLS but none is configured');
+
+        (new TestableIamMySqlConnector)->exposeEnsureTls($this->config(['require_tls' => $value]));
+    }
+
+    /**
+     * @return array<string, array{?string}>
+     */
+    public static function unsetValues(): array
+    {
+        return ['null' => [null], 'empty' => ['']];
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    #[DataProvider('directConnections')]
+    public function test_a_direct_rds_connection_without_tls_logs_a_warning(array $overrides, int $warnings): void
+    {
+        $logged = [];
+        $this->app['events']->listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event;
+        });
+
+        (new TestableIamMySqlConnector)->exposeEnsureTls($this->config([
+            'host' => self::DIRECT,
+            'token_host' => self::DIRECT,
+            ...$overrides,
+        ]));
+
+        $this->assertCount($warnings, $logged);
+        foreach ($logged as $event) {
+            $this->assertSame('warning', $event->level);
+            $this->assertStringContainsString('sent unencrypted', $event->message);
+        }
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, int}>
+     */
+    public static function directConnections(): array
+    {
+        return [
+            'remote host' => [[], 1],
+            'unset require_tls' => [['require_tls' => null], 1],
+            'loopback tunnel' => [['host' => '127.0.0.1'], 0],
+            'accepted by the user' => [['require_tls' => false], 0],
+            'tls configured' => [['options' => [PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/rds-global-bundle.pem']], 0],
+        ];
     }
 
     public function test_disabling_tls_for_a_proxy_logs_a_warning(): void

@@ -35,6 +35,10 @@ class IamMySqlConnector extends MySqlConnector
 
     private const PROXY_HOST_PATTERN = '/\.proxy-[a-z0-9]+\.[a-z0-9-]+\.rds\.amazonaws\.com(\.cn)?$/i';
 
+    private const RDS_HOST_PATTERN = '/\.rds\.amazonaws\.com(\.cn)?$/i';
+
+    private const LOOPBACK_HOSTS = ['127.0.0.1', '::1', 'localhost'];
+
     private const TLS_OPTIONS = [
         'ATTR_SSL_CA',
         'ATTR_SSL_CAPATH',
@@ -82,13 +86,20 @@ class IamMySqlConnector extends MySqlConnector
             $this->forgetIamToken($runtimeConfig);
 
             if (! $exception instanceof PDOException) {
-                throw $exception;
+                throw new RuntimeException(sprintf(
+                    '%s: %s',
+                    $exception::class,
+                    str_replace($token, '[redacted]', $exception->getMessage()),
+                ));
             }
 
             // Rebuilt without the original as $previous: its trace carries the token in the
             // arguments of Laravel's connector frames whenever zend.exception_ignore_args is off.
             $sanitized = new PDOException(str_replace($token, '[redacted]', $exception->getMessage()));
-            $sanitized->errorInfo = $exception->errorInfo;
+            $sanitized->errorInfo = $exception->errorInfo === null ? null : array_map(
+                static fn (mixed $value): mixed => is_string($value) ? str_replace($token, '[redacted]', $value) : $value,
+                $exception->errorInfo,
+            );
             (new ReflectionProperty(Exception::class, 'code'))->setValue($sanitized, $exception->getCode());
 
             throw $sanitized;
@@ -284,6 +295,18 @@ class IamMySqlConnector extends MySqlConnector
                 'connection' => $config['name'] ?? null,
                 'endpoint' => $config['token_host'],
             ]);
+
+            return;
+        }
+
+        $isRemoteRds = preg_match(self::RDS_HOST_PATTERN, (string) $config['token_host']) === 1
+            && ! in_array(strtolower((string) ($config['host'] ?? '')), self::LOOPBACK_HOSTS, true);
+
+        if ($isRemoteRds && $this->getBool($config, ['require_tls', 'DB_REQUIRE_TLS'], true)) {
+            Log::warning('[RDSProxyIam] The IAM token is sent unencrypted because TLS is not configured. Set ssl_ca (DB_SSL_CA) to the Amazon RDS CA bundle, or set require_tls to false to silence this warning.', [
+                'connection' => $config['name'] ?? null,
+                'endpoint' => $config['token_host'],
+            ]);
         }
     }
 
@@ -464,7 +487,10 @@ class IamMySqlConnector extends MySqlConnector
                 continue;
             }
 
-            return filter_var($config[$key], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
+            $value = $this->parseBool($key, $config[$key]);
+            if ($value !== null) {
+                return $value;
+            }
         }
 
         foreach ($keys as $key) {
@@ -477,9 +503,22 @@ class IamMySqlConnector extends MySqlConnector
                 continue;
             }
 
-            return filter_var($envValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
+            $value = $this->parseBool($key, $envValue);
+            if ($value !== null) {
+                return $value;
+            }
         }
 
         return $default;
+    }
+
+    private function parseBool(string $key, mixed $value): ?bool
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            ?? throw new InvalidArgumentException(sprintf('Invalid boolean value for "%s".', $key));
     }
 }

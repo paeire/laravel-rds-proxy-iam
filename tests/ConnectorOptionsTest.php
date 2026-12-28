@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Paeire\RdsProxyIam\Tests\Concerns\ClearsEnvironment;
 use Paeire\RdsProxyIam\Tests\Support\TestableIamMySqlConnector;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class ConnectorOptionsTest extends TestCase
 {
@@ -74,6 +75,39 @@ class ConnectorOptionsTest extends TestCase
         $options = $this->connector()->exposeBuildOptions(['ssl_verify' => false]);
 
         $this->assertFalse($options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT]);
+    }
+
+    #[DataProvider('unsetValues')]
+    public function test_an_unset_ssl_verify_keeps_certificate_verification(?string $value): void
+    {
+        $options = $this->connector()->exposeBuildOptions(['ssl_verify' => $value]);
+
+        $this->assertArrayNotHasKey(PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT, $options);
+    }
+
+    public function test_an_empty_ssl_verify_env_var_keeps_certificate_verification(): void
+    {
+        putenv('DB_SSL_VERIFY=');
+
+        $options = $this->connector()->exposeBuildOptions([]);
+
+        $this->assertArrayNotHasKey(PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT, $options);
+    }
+
+    public function test_an_unrecognized_boolean_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid boolean value for "ssl_verify".');
+
+        $this->connector()->exposeBuildOptions(['ssl_verify' => 'flase']);
+    }
+
+    /**
+     * @return array<string, array{?string}>
+     */
+    public static function unsetValues(): array
+    {
+        return ['null' => [null], 'empty' => [''], 'blank' => [' ']];
     }
 
     public function test_it_rejects_an_unreadable_ssl_ca_file(): void
