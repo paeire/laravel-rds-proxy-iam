@@ -13,6 +13,13 @@ use Paeire\RdsProxyIam\IamMySqlConnector;
  */
 class TestableIamMySqlConnector extends IamMySqlConnector
 {
+    public bool $mysqlnd = true;
+
+    protected function enforcesTls(): bool
+    {
+        return $this->mysqlnd;
+    }
+
     /**
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>

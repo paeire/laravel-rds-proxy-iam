@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
+### Security
+
+- Stricter TLS checks. RDS Proxy endpoints are recognized in every AWS partition, and a connection that
+  requires TLS needs a `pdo_mysql` built on mysqlnd, PHP's default. Upgrading is recommended.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added
@@ -97,7 +104,9 @@ lost-connection reconnect opens a new one.
   authentication, with TLS (`ssl_ca` / `ssl_verify`), `connect_timeout`, `force_readonly` and
   `session_init_statements`.
 
-[Unreleased]: https://github.com/paeire/laravel-rds-proxy-iam/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/paeire/laravel-rds-proxy-iam/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/paeire/laravel-rds-proxy-iam/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/paeire/laravel-rds-proxy-iam/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/paeire/laravel-rds-proxy-iam/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/paeire/laravel-rds-proxy-iam/compare/v1.0.2...v1.1.0
 [1.0.0]: https://github.com/paeire/laravel-rds-proxy-iam/releases/tag/v1.0.0

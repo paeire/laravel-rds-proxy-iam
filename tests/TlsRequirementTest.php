@@ -53,6 +53,52 @@ class TlsRequirementTest extends TestCase
         (new TestableIamMySqlConnector)->exposeEnsureTls($this->config());
     }
 
+    #[DataProvider('otherProxyHosts')]
+    public function test_proxy_endpoints_are_detected_in_every_partition(string $host): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new TestableIamMySqlConnector)->exposeEnsureTls($this->config(['token_host' => $host]));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function otherProxyHosts(): array
+    {
+        return [
+            'trailing dot' => [self::PROXY.'.'],
+            'europe' => ['app.proxy-c1a2b3c4d5e6.eusc-de-east-1.rds.amazonaws.eu'],
+            'china' => ['app.proxy-c1a2b3c4d5e6.rds.cn-north-1.amazonaws.com.cn'],
+            'china, region first' => ['app.proxy-c1a2b3c4d5e6.cn-north-1.rds.amazonaws.com.cn'],
+        ];
+    }
+
+    public function test_a_lookalike_host_is_not_a_proxy_endpoint(): void
+    {
+        (new TestableIamMySqlConnector)->exposeEnsureTls($this->config(['token_host' => self::PROXY.'.example.com']));
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_a_client_that_can_fall_back_to_plaintext_is_refused_when_tls_is_required(): void
+    {
+        $connector = new TestableIamMySqlConnector;
+        $connector->mysqlnd = false;
+        $options = [PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/rds-global-bundle.pem'];
+
+        $logged = [];
+        $this->app['events']->listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message;
+        });
+        $connector->exposeEnsureTls($this->config(['options' => $options, 'require_tls' => false]));
+        $this->assertStringContainsString('not built on mysqlnd', implode($logged));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('not built on mysqlnd');
+        $connector->exposeEnsureTls($this->config(['options' => $options]));
+    }
+
     public function test_custom_proxy_endpoints_are_detected(): void
     {
         $this->expectException(InvalidArgumentException::class);
