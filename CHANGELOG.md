@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-28
+
+### Added
+
+- Laravel 13 support. CI also runs PHP 8.5 and Testbench 11.
+- A direct RDS connection without TLS logs a warning.
+
+### Changed
+
+- Boolean options set to `null` or an empty string use their default. Any other value that is not a
+  boolean throws an `InvalidArgumentException`.
+- Non-PDO connection errors are re-thrown as a `RuntimeException`.
+- MySQL PDO options are read from `Pdo\Mysql` when available, since PHP 8.5 deprecates the
+  `PDO::MYSQL_*` constants.
+
+### Security
+
+- Hardened TLS option handling and error redaction. Upgrading is recommended.
+
 ## [1.2.0] - 2026-10-08
 
 ### Why connections through RDS Proxy failed

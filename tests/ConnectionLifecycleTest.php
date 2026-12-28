@@ -14,6 +14,8 @@ use Paeire\RdsProxyIam\Tests\Support\FakeTokenGenerator;
 use Paeire\RdsProxyIam\Tests\Support\RecordingIamMySqlConnector;
 use PDO;
 use PDOException;
+use RuntimeException;
+use TypeError;
 
 class ConnectionLifecycleTest extends TestCase
 {
@@ -148,6 +150,43 @@ class ConnectionLifecycleTest extends TestCase
             $this->assertStringNotContainsString($token, $exception->getTraceAsString());
             $this->assertStringNotContainsString($token, (string) json_encode($logged));
             $this->assertNotEmpty($logged);
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previousSetting);
+        }
+    }
+
+    public function test_error_info_does_not_leak_the_token(): void
+    {
+        $this->connector->failure = function (array $config): PDOException {
+            $exception = new PDOException('Access denied', 1045);
+            $exception->errorInfo = ['HY000', 1045, "Access denied (token {$config['password']})"];
+
+            return $exception;
+        };
+
+        try {
+            DB::connection('rds')->getPdo();
+            $this->fail('Expected the connection to fail.');
+        } catch (PDOException $exception) {
+            $this->assertSame(['HY000', 1045, 'Access denied (token [redacted])'], $exception->errorInfo);
+        }
+    }
+
+    public function test_non_pdo_errors_do_not_leak_the_token(): void
+    {
+        $previousSetting = ini_set('zend.exception_ignore_args', '0');
+        $this->connector->failure = fn (array $config): TypeError => new TypeError("Invalid option (token {$config['password']})");
+
+        try {
+            DB::connection('rds')->getPdo();
+            $this->fail('Expected the connection to fail.');
+        } catch (RuntimeException $exception) {
+            $token = $this->connector->connections[0]['password'];
+
+            $this->assertIsString($token);
+            $this->assertSame('TypeError: Invalid option (token [redacted])', $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+            $this->assertFalse($this->containsString($exception->getTrace(), $token), 'The stack trace arguments contain the token.');
         } finally {
             ini_set('zend.exception_ignore_args', (string) $previousSetting);
         }
